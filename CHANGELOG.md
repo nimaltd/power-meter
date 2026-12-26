@@ -23,6 +23,9 @@ its new one, under "Coming from version 1".
 - Two steps of calibration in place of four, `pm_zero()` with no load and
   `pm_calibrate()` with a heater on. They need no second voltage or current.
 - `pm_read()` waits through osal, so with an RTOS the other threads run.
+- **What the handle holds is in groups**: the measured values in `data`, so
+  `meter.data.voltage`, the calibration in `cal`, and what the library keeps for
+  itself in `priv`.
 - The licence is Apache 2.0. It was GPL.
 
 ### Added

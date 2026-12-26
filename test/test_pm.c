@@ -367,8 +367,8 @@ static void seconds(uint32_t count)
             count--;
 
             /* Always true of a load, and noise must not make it look otherwise. */
-            TEST_ASSERT_LESS_OR_EQUAL(pm.apparent, (uint32_t)labs(pm.power));
-            TEST_ASSERT_INT32_WITHIN(1000, 0, pm.pf);
+            TEST_ASSERT_LESS_OR_EQUAL(pm.data.apparent, (uint32_t)labs(pm.data.power));
+            TEST_ASSERT_INT32_WITHIN(1000, 0, pm.data.pf);
         }
         else
         {
@@ -427,13 +427,13 @@ static void check_all(double thousandths)
     double full  = mains.volts * mains.amps * 1000.0;
     double angle = mains.angle * PI / 180.0;
 
-    check("voltage", mains.volts * 1000.0, pm.voltage, thousandths, mains.volts * 1000.0);
-    check("current", mains.amps * 1000.0, pm.current, thousandths, mains.amps * 1000.0);
-    check("power", full * cos(angle), pm.power, thousandths, full);
-    check("apparent", full, pm.apparent, thousandths, full);
-    check("reactive", full * sin(angle), pm.reactive, thousandths, full);
-    check("pf", 1000.0 * cos(angle), pm.pf, thousandths + 0.5, 1000.0);
-    check("frequency", mains.hertz * 100.0, pm.frequency, 1.0, 1000.0);
+    check("voltage", mains.volts * 1000.0, pm.data.voltage, thousandths, mains.volts * 1000.0);
+    check("current", mains.amps * 1000.0, pm.data.current, thousandths, mains.amps * 1000.0);
+    check("power", full * cos(angle), pm.data.power, thousandths, full);
+    check("apparent", full, pm.data.apparent, thousandths, full);
+    check("reactive", full * sin(angle), pm.data.reactive, thousandths, full);
+    check("pf", 1000.0 * cos(angle), pm.data.pf, thousandths + 0.5, 1000.0);
+    check("frequency", mains.hertz * 100.0, pm.data.frequency, 1.0, 1000.0);
 }
 
 /*
@@ -510,7 +510,7 @@ static void test_a_heater(void)
 {
     start_calibrated();
     check_all(1.0);
-    TEST_ASSERT_EQUAL(PM_ERR_NONE, pm.result);
+    TEST_ASSERT_EQUAL(PM_ERR_NONE, pm.data.result);
 }
 
 static void test_init_sets_the_timer_to_4_khz(void)
@@ -522,7 +522,7 @@ static void test_init_sets_the_timer_to_4_khz(void)
     TEST_ASSERT_TRUE(tim_on);
     TEST_ASSERT_TRUE(adc_on);
     TEST_ASSERT_EQUAL_UINT32(2U * PM_RING, ring_len);
-    TEST_ASSERT_EQUAL(PM_ERR_BUSY, pm.result);
+    TEST_ASSERT_EQUAL(PM_ERR_BUSY, pm.data.result);
 }
 
 static void test_motors_and_capacitors(void)
@@ -553,7 +553,7 @@ static void test_every_mains_frequency(void)
         check_all(1.0);
 
         /* To the last digit, which is finer than one sample in a second. */
-        TEST_ASSERT_EQUAL_UINT32((uint32_t)lround(hertz[i] * 100.0), pm.frequency);
+        TEST_ASSERT_EQUAL_UINT32((uint32_t)lround(hertz[i] * 100.0), pm.data.frequency);
     }
 
     /* Calibrated at 65 Hz, and then at the ends of what counts as mains. */
@@ -599,14 +599,14 @@ static void test_power_that_flows_back(void)
     /* A solar inverter: the current is half a cycle off. */
     load(20.0, 180.0);
     check_all(1.0);
-    TEST_ASSERT_LESS_THAN(0, pm.power);
-    TEST_ASSERT_LESS_THAN(-995, pm.pf);
+    TEST_ASSERT_LESS_THAN(0, pm.data.power);
+    TEST_ASSERT_LESS_THAN(-995, pm.data.pf);
 
     /* 4600 W, so 128 Wh in 100 s. The meter goes back, and on below 0. */
-    pm.wh      = 100;
-    pm.wh_part = 0;
+    pm.data.wh      = 100;
+    pm.priv.wh_part = 0;
     seconds(100U);
-    TEST_ASSERT_INT32_WITHIN(1, 100 - 128, pm.wh);
+    TEST_ASSERT_INT32_WITHIN(1, 100 - 128, pm.data.wh);
 }
 
 static void test_a_dimmer(void)
@@ -620,13 +620,13 @@ static void test_a_dimmer(void)
     load(10.0, 0.0);
 
     /* On for half of the time: half of the power, and of the squares. */
-    check("power", full / 2.0, pm.power, 5.0, full);
-    check("current", 10000.0 / sqrt(2.0), pm.current, 5.0, 10000.0);
-    check("apparent", full / sqrt(2.0), pm.apparent, 5.0, full);
-    check("pf", 1000.0 / sqrt(2.0), pm.pf, 5.0, 1000.0);
+    check("power", full / 2.0, pm.data.power, 5.0, full);
+    check("current", 10000.0 / sqrt(2.0), pm.data.current, 5.0, 10000.0);
+    check("apparent", full / sqrt(2.0), pm.data.apparent, 5.0, full);
+    check("pf", 1000.0 / sqrt(2.0), pm.data.pf, 5.0, 1000.0);
 
     /* Its fundamental is behind, by the textbook. */
-    check("reactive", full / PI, pm.reactive, 5.0, full);
+    check("reactive", full / PI, pm.data.reactive, 5.0, full);
 }
 
 static void test_a_voltage_that_is_no_sine(void)
@@ -636,8 +636,8 @@ static void test_a_voltage_that_is_no_sine(void)
     load(10.0, 0.0);
     TEST_ASSERT_EQUAL(PM_ERR_NONE, pm_calibrate(&pm, 230000U, 10000U));
     load(3.0, 0.0);
-    check("frequency", 5000.0, pm.frequency, 1.0, 1000.0);
-    check("voltage", 230000.0, pm.voltage, 1.0, 230000.0);
+    check("frequency", 5000.0, pm.data.frequency, 1.0, 1000.0);
+    check("voltage", 230000.0, pm.data.voltage, 1.0, 230000.0);
 }
 
 static void test_a_noisy_voltage_makes_no_cycles(void)
@@ -648,7 +648,7 @@ static void test_a_noisy_voltage_makes_no_cycles(void)
     mains.noise = 20.0;
     start();
     seconds(5U);
-    TEST_ASSERT_UINT32_WITHIN(5U, 5000U, pm.frequency);
+    TEST_ASSERT_UINT32_WITHIN(5U, 5000U, pm.data.frequency);
 }
 
 static void test_a_small_load(void)
@@ -656,15 +656,15 @@ static void test_a_small_load(void)
     /* 4.6 W in a meter for 23 kW: 0.27 of a count rms, in 0.5 of noise. */
     start_calibrated();
     load(0.02, 0.0);
-    TEST_ASSERT_INT32_WITHIN(700, 4600, pm.power);
+    TEST_ASSERT_INT32_WITHIN(700, 4600, pm.data.power);
 
     /* And it adds up as the power it is, however much was counted before: a whole
        one is there after 13 minutes. */
-    pm.wh      = 2000000000;
-    pm.wh_part = 0;
+    pm.data.wh      = 2000000000;
+    pm.priv.wh_part = 0;
     seconds(300U);
-    TEST_ASSERT_EQUAL_INT32(2000000000, pm.wh);
-    check("0.38 Wh", 0.3833, (double)pm.wh_part / WH, 20.0, 0.3833);
+    TEST_ASSERT_EQUAL_INT32(2000000000, pm.data.wh);
+    check("0.38 Wh", 0.3833, (double)pm.priv.wh_part / WH, 20.0, 0.3833);
 }
 
 static void test_nothing_switched_on(void)
@@ -675,38 +675,38 @@ static void test_nothing_switched_on(void)
     mains.leak       = 0.0014;
     mains.leak_angle = 45.0;
     start();
-    TEST_ASSERT_EQUAL(PM_ERR_BUSY, pm.result);
+    TEST_ASSERT_EQUAL(PM_ERR_BUSY, pm.data.result);
     load(0.0, 0.0);
     TEST_ASSERT_EQUAL(PM_ERR_NONE, pm_zero(&pm));
     load(10.0, 0.0);
     TEST_ASSERT_EQUAL(PM_ERR_NONE, pm_calibrate(&pm, 230000U, 10000U));
 
     load(0.0, 0.0);
-    TEST_ASSERT_INT32_WITHIN(700, 0, pm.power);
-    TEST_ASSERT_INT32_WITHIN(700, 0, pm.reactive);
+    TEST_ASSERT_INT32_WITHIN(700, 0, pm.data.power);
+    TEST_ASSERT_INT32_WITHIN(700, 0, pm.data.reactive);
 
     /* What the noise left in the one second of pm_zero(): under half a watt, in a
        meter for 23 kW. */
-    pm.wh        = 0;
-    pm.varh      = 0;
-    pm.wh_part   = 0;
-    pm.varh_part = 0;
+    pm.data.wh        = 0;
+    pm.data.varh      = 0;
+    pm.priv.wh_part   = 0;
+    pm.priv.varh_part = 0;
     for (i = 0U; i < 300U; i++)
     {
         seconds(1U);
-        TEST_ASSERT_LESS_THAN(20U, pm.current);
+        TEST_ASSERT_LESS_THAN(20U, pm.data.current);
     }
-    TEST_ASSERT_EQUAL_INT32(0, pm.wh);
-    TEST_ASSERT_EQUAL_INT32(0, pm.varh);
-    check("0 Wh", 0.0, (double)pm.wh_part / WH, 40.0, 1.0);
-    check("0 VARh", 0.0, (double)pm.varh_part / WH, 40.0, 1.0);
+    TEST_ASSERT_EQUAL_INT32(0, pm.data.wh);
+    TEST_ASSERT_EQUAL_INT32(0, pm.data.varh);
+    check("0 Wh", 0.0, (double)pm.priv.wh_part / WH, 40.0, 1.0);
+    check("0 VARh", 0.0, (double)pm.priv.varh_part / WH, 40.0, 1.0);
 
     /* Without pm_zero() it is there. */
     pm.cal.zero_active   = 0;
     pm.cal.zero_reactive = 0;
     seconds(1U);
-    TEST_ASSERT_GREATER_THAN(14000, pm.power);
-    TEST_ASSERT_LESS_THAN(-14000, pm.reactive);
+    TEST_ASSERT_GREATER_THAN(14000, pm.data.power);
+    TEST_ASSERT_LESS_THAN(-14000, pm.data.reactive);
 }
 
 static void test_the_zero_is_out_of_every_load(void)
@@ -715,9 +715,9 @@ static void test_the_zero_is_out_of_every_load(void)
     mains.noise = 3.0;
     start_calibrated();
     load(0.5, 60.0);
-    check("power", 57500.0, pm.power, 30.0, 115000.0);
-    check("reactive", 99593.0, pm.reactive, 30.0, 115000.0);
-    check("current", 500.0, pm.current, 30.0, 500.0);
+    check("power", 57500.0, pm.data.power, 30.0, 115000.0);
+    check("reactive", 99593.0, pm.data.reactive, 30.0, 115000.0);
+    check("current", 500.0, pm.data.current, 30.0, 500.0);
 
     /* Against the voltage as well, where the leak takes some of it away. */
     load(5.0, 180.0);
@@ -743,16 +743,16 @@ static void test_energy(void)
     start_calibrated();
     load(30.0, 30.0);
 
-    pm.wh        = 0;
-    pm.vah       = 0;
-    pm.varh      = 0;
-    pm.wh_part   = 0;
-    pm.vah_part  = 0;
-    pm.varh_part = 0;
+    pm.data.wh        = 0;
+    pm.data.vah       = 0;
+    pm.data.varh      = 0;
+    pm.priv.wh_part   = 0;
+    pm.priv.vah_part  = 0;
+    pm.priv.varh_part = 0;
     seconds(300U);
-    TEST_ASSERT_INT32_WITHIN(1, 500, pm.vah);
-    TEST_ASSERT_INT32_WITHIN(1, 433, pm.wh);
-    TEST_ASSERT_INT32_WITHIN(1, 250, pm.varh);
+    TEST_ASSERT_INT32_WITHIN(1, 500, pm.data.vah);
+    TEST_ASSERT_INT32_WITHIN(1, 433, pm.data.wh);
+    TEST_ASSERT_INT32_WITHIN(1, 250, pm.data.varh);
 }
 
 static void test_no_pair_is_missed_or_taken_twice(void)
@@ -766,17 +766,17 @@ static void test_no_pair_is_missed_or_taken_twice(void)
     /* However the loop comes back, up to 100 ms apart. */
     for (i = 0U; i < 2000U; i++)
     {
-        taken += (pm.next <= (ring_at / 2U)) ? 0U : 1U;
+        taken += (pm.priv.next <= (ring_at / 2U)) ? 0U : 1U;
         advance(((i * 7919U) % 100000U) + 1U);
         TEST_ASSERT_NOT_EQUAL(PM_ERR_LATE, pm_read_nb(&pm));
-        TEST_ASSERT_EQUAL_UINT32(ring_at / 2U, pm.next);
-        if (pm.result == PM_ERR_NONE)
+        TEST_ASSERT_EQUAL_UINT32(ring_at / 2U, pm.priv.next);
+        if (pm.data.result == PM_ERR_NONE)
         {
-            TEST_ASSERT_UINT32_WITHIN(1U, 5000U, pm.frequency);
+            TEST_ASSERT_UINT32_WITHIN(1U, 5000U, pm.data.frequency);
         }
     }
     TEST_ASSERT_EQUAL_UINT32(0U, taken);
-    TEST_ASSERT_EQUAL_UINT32(0U, pm.late);
+    TEST_ASSERT_EQUAL_UINT32(0U, pm.data.late);
 }
 
 static void test_the_counter_at_the_end_of_the_ring(void)
@@ -791,7 +791,7 @@ static void test_the_counter_at_the_end_of_the_ring(void)
     /* Some DMAs show 0 for a moment here, before they start over from the top. */
     channel.COUNTER = 0U;
     TEST_ASSERT_EQUAL(PM_ERR_BUSY, pm_read_nb(&pm));
-    TEST_ASSERT_EQUAL_UINT16(0U, pm.next);
+    TEST_ASSERT_EQUAL_UINT16(0U, pm.priv.next);
 }
 
 static void test_half_a_pair_is_left(void)
@@ -800,17 +800,17 @@ static void test_half_a_pair_is_left(void)
 
     start();
     seconds(1U);
-    next = pm.next;
+    next = pm.priv.next;
 
     /* The voltage is in, the current is 1 us away. */
     advance((uint32_t)(next_us - now_us) + 1U);
     TEST_ASSERT_TRUE(is_current);
     TEST_ASSERT_EQUAL(PM_ERR_BUSY, pm_read_nb(&pm));
-    TEST_ASSERT_EQUAL_UINT16(next, pm.next);
+    TEST_ASSERT_EQUAL_UINT16(next, pm.priv.next);
 
     advance(1U);
     TEST_ASSERT_EQUAL(PM_ERR_BUSY, pm_read_nb(&pm));
-    TEST_ASSERT_EQUAL_UINT16((next + 1U) % PM_RING, pm.next);
+    TEST_ASSERT_EQUAL_UINT16((next + 1U) % PM_RING, pm.priv.next);
 }
 
 static void test_every_100_ms_is_enough(void)
@@ -832,7 +832,7 @@ static void test_every_100_ms_is_enough(void)
         }
     }
     TEST_ASSERT_UINT32_WITHIN(1U, 20U, results);
-    TEST_ASSERT_EQUAL_UINT32(0U, pm.late);
+    TEST_ASSERT_EQUAL_UINT32(0U, pm.data.late);
 }
 
 static void test_a_late_loop(void)
@@ -840,22 +840,22 @@ static void test_a_late_loop(void)
     uint32_t voltage;
 
     start_calibrated();
-    voltage = pm.voltage;
+    voltage = pm.data.voltage;
 
     advance(500000U);
     TEST_ASSERT_EQUAL(PM_ERR_LATE, pm_read_nb(&pm));
-    TEST_ASSERT_EQUAL(PM_ERR_LATE, pm.result);
-    TEST_ASSERT_EQUAL_UINT32(1U, pm.late);
-    TEST_ASSERT_EQUAL_UINT32(voltage, pm.voltage);
+    TEST_ASSERT_EQUAL(PM_ERR_LATE, pm.data.result);
+    TEST_ASSERT_EQUAL_UINT32(1U, pm.data.late);
+    TEST_ASSERT_EQUAL_UINT32(voltage, pm.data.voltage);
 
     /* Said once. The next second is whole, and right. */
     seconds(1U);
     check_all(1.0);
-    TEST_ASSERT_EQUAL_UINT32(1U, pm.late);
+    TEST_ASSERT_EQUAL_UINT32(1U, pm.data.late);
 
     advance(102000U);
     TEST_ASSERT_EQUAL(PM_ERR_LATE, pm_read_nb(&pm));
-    TEST_ASSERT_EQUAL_UINT32(2U, pm.late);
+    TEST_ASSERT_EQUAL_UINT32(2U, pm.data.late);
 
     /* Once round exactly, and nothing looks new. It is no result all the same. */
     seconds(1U);
@@ -879,12 +879,12 @@ static void test_late_in_the_first_second(void)
         advance(1000U);
         TEST_ASSERT_EQUAL(PM_ERR_BUSY, pm_read_nb(&pm));
     }
-    TEST_ASSERT_NOT_EQUAL(0, pm.level);
-    TEST_ASSERT_EQUAL_UINT32(0U, pm.voltage);
-    TEST_ASSERT_TRUE(pm.vah_part == 0);
+    TEST_ASSERT_NOT_EQUAL(0, pm.priv.level);
+    TEST_ASSERT_EQUAL_UINT32(0U, pm.data.voltage);
+    TEST_ASSERT_TRUE(pm.priv.vah_part == 0);
 
     seconds(1U);
-    TEST_ASSERT_EQUAL_UINT32(5000U, pm.frequency);
+    TEST_ASSERT_EQUAL_UINT32(5000U, pm.data.frequency);
 }
 
 static void test_the_adc_stops(void)
@@ -903,7 +903,7 @@ static void test_the_adc_stops(void)
         err = pm_read_nb(&pm);
     }
     TEST_ASSERT_EQUAL(PM_ERR_NO_SAMPLES, err);
-    TEST_ASSERT_EQUAL(PM_ERR_NO_SAMPLES, pm.result);
+    TEST_ASSERT_EQUAL(PM_ERR_NO_SAMPLES, pm.data.result);
     TEST_ASSERT_UINT32_WITHIN(2U, 101U, i);
     TEST_ASSERT_EQUAL_UINT32(1U, adc_starts);
     TEST_ASSERT_TRUE(adc_on);
@@ -920,7 +920,7 @@ static void test_the_timer_is_stopped_for_a_while(void)
     int32_t  wh;
 
     start_calibrated();
-    wh     = pm.wh;
+    wh     = pm.data.wh;
     tim_on = false;
     for (i = 0U; i < 1000U; i++)
     {
@@ -931,7 +931,7 @@ static void test_the_timer_is_stopped_for_a_while(void)
         }
     }
     TEST_ASSERT_UINT32_WITHIN(1U, 9U, errors);
-    TEST_ASSERT_EQUAL_INT32(wh, pm.wh);
+    TEST_ASSERT_EQUAL_INT32(wh, pm.data.wh);
 
     tim_on = true;
     seconds(1U);
@@ -946,10 +946,10 @@ static void test_no_mains(void)
     mains.volts = 0.0;
     load(0.0, 0.0);
     seconds(1U);
-    TEST_ASSERT_EQUAL_UINT32(0U, pm.frequency);
-    TEST_ASSERT_LESS_THAN(200U, pm.voltage);
-    TEST_ASSERT_INT32_WITHIN(5, 0, pm.power);
-    TEST_ASSERT_EQUAL_INT32(0, pm.reactive);
+    TEST_ASSERT_EQUAL_UINT32(0U, pm.data.frequency);
+    TEST_ASSERT_LESS_THAN(200U, pm.data.voltage);
+    TEST_ASSERT_INT32_WITHIN(5, 0, pm.data.power);
+    TEST_ASSERT_EQUAL_INT32(0, pm.data.reactive);
 
     /* It still gives results, no more than two seconds apart: noise that looks like
        a cycle may start one again. */
@@ -973,8 +973,8 @@ static void test_the_center_moves(void)
     mains.volts  = 0.0;
     mains.center = 1048.0;
     seconds(5U);
-    TEST_ASSERT_EQUAL_UINT32(0U, pm.voltage);
-    TEST_ASSERT_EQUAL_UINT32(0U, pm.frequency);
+    TEST_ASSERT_EQUAL_UINT32(0U, pm.data.voltage);
+    TEST_ASSERT_EQUAL_UINT32(0U, pm.data.frequency);
 }
 
 static void test_no_mains_at_the_start(void)
@@ -983,10 +983,10 @@ static void test_no_mains_at_the_start(void)
     mains.noise = 0.0;
     start();
     seconds(2U);
-    TEST_ASSERT_EQUAL_UINT32(0U, pm.voltage);
-    TEST_ASSERT_EQUAL_UINT32(0U, pm.frequency);
-    TEST_ASSERT_EQUAL_INT32(0, pm.power);
-    TEST_ASSERT_EQUAL_INT32(0, pm.pf);
+    TEST_ASSERT_EQUAL_UINT32(0U, pm.data.voltage);
+    TEST_ASSERT_EQUAL_UINT32(0U, pm.data.frequency);
+    TEST_ASSERT_EQUAL_INT32(0, pm.data.power);
+    TEST_ASSERT_EQUAL_INT32(0, pm.data.pf);
     TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_zero(&pm));
     TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_calibrate(&pm, 230000U, 10000U));
 }
@@ -996,25 +996,25 @@ static void test_other_frequencies_are_no_mains(void)
     mains.hertz = 30.0;
     start();
     seconds(2U);
-    TEST_ASSERT_EQUAL_UINT32(0U, pm.frequency);
-    TEST_ASSERT_UINT32_WITHIN(3U, 1278U, pm.voltage);
+    TEST_ASSERT_EQUAL_UINT32(0U, pm.data.frequency);
+    TEST_ASSERT_UINT32_WITHIN(3U, 1278U, pm.data.voltage);
     TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_zero(&pm));
     TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_calibrate(&pm, 230000U, 5000U));
 
     mains.hertz = 100.0;
     seconds(2U);
-    TEST_ASSERT_EQUAL_UINT32(0U, pm.frequency);
-    TEST_ASSERT_UINT32_WITHIN(3U, 1278U, pm.voltage);
+    TEST_ASSERT_EQUAL_UINT32(0U, pm.data.frequency);
+    TEST_ASSERT_UINT32_WITHIN(3U, 1278U, pm.data.voltage);
 }
 
 static void test_before_calibration_in_counts(void)
 {
     start();
     seconds(1U);
-    TEST_ASSERT_UINT32_WITHIN(1U, 1278U, pm.voltage);
-    TEST_ASSERT_UINT32_WITHIN(1U, 67U, pm.current);
-    TEST_ASSERT_INT32_WITHIN(2, 85, pm.power);
-    TEST_ASSERT_EQUAL_INT32(1000, pm.pf);
+    TEST_ASSERT_UINT32_WITHIN(1U, 1278U, pm.data.voltage);
+    TEST_ASSERT_UINT32_WITHIN(1U, 67U, pm.data.current);
+    TEST_ASSERT_INT32_WITHIN(2, 85, pm.data.power);
+    TEST_ASSERT_EQUAL_INT32(1000, pm.data.pf);
 }
 
 static void test_results_are_rounded(void)
@@ -1029,8 +1029,8 @@ static void test_results_are_rounded(void)
     {
         mains.volts = volts[i];
         load(volts[i] / 20.0, 0.0);
-        TEST_ASSERT_EQUAL_UINT32((uint32_t)lround(pm.raw_voltage / 1000.0), pm.voltage);
-        TEST_ASSERT_EQUAL_UINT32((uint32_t)lround(pm.raw_current / 1000.0), pm.current);
+        TEST_ASSERT_EQUAL_UINT32((uint32_t)lround(pm.priv.raw_voltage / 1000.0), pm.data.voltage);
+        TEST_ASSERT_EQUAL_UINT32((uint32_t)lround(pm.priv.raw_current / 1000.0), pm.data.current);
     }
 }
 
@@ -1090,7 +1090,7 @@ static void test_calibrate_refuses(void)
     TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_calibrate(&pm, 230000U, 525U));
     mains.volts = 7.0 * VOLTS_A_COUNT;
     load(10.0, 0.0);
-    TEST_ASSERT_UINT32_WITHIN(5U, 5000U, pm.frequency);
+    TEST_ASSERT_UINT32_WITHIN(5U, 5000U, pm.data.frequency);
     TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_calibrate(&pm, 1260U, 10000U));
 
     /* Nothing of the calibration was touched. */
@@ -1183,10 +1183,10 @@ static void test_16_bits_to_the_ends(void)
     cycle      += 0.003;
     mains.volts = 1e6;
     load(1e6, 0.0);
-    TEST_ASSERT_UINT32_WITHIN(20U * 256U, 32767U * 256U, pm.raw_voltage);
-    TEST_ASSERT_UINT32_WITHIN(20U * 256U, 32767U * 256U, pm.raw_current);
-    TEST_ASSERT_INT32_WITHIN(3, 1000, pm.pf);
-    TEST_ASSERT_GREATER_THAN(0, pm.power);
+    TEST_ASSERT_UINT32_WITHIN(20U * 256U, 32767U * 256U, pm.priv.raw_voltage);
+    TEST_ASSERT_UINT32_WITHIN(20U * 256U, 32767U * 256U, pm.priv.raw_current);
+    TEST_ASSERT_INT32_WITHIN(3, 1000, pm.data.pf);
+    TEST_ASSERT_GREATER_THAN(0, pm.data.power);
 }
 
 static void test_a_calibration_that_makes_no_sense(void)
@@ -1198,13 +1198,13 @@ static void test_a_calibration_that_makes_no_sense(void)
     pm.cal.i_ma  = 2000000000U;
     pm.cal.i_raw = 1U;
     seconds(1U);
-    TEST_ASSERT_EQUAL_INT32(INT32_MAX, pm.power);
-    TEST_ASSERT_EQUAL_UINT32(INT32_MAX, pm.voltage);
-    TEST_ASSERT_EQUAL_UINT32(INT32_MAX, pm.apparent);
+    TEST_ASSERT_EQUAL_INT32(INT32_MAX, pm.data.power);
+    TEST_ASSERT_EQUAL_UINT32(INT32_MAX, pm.data.voltage);
+    TEST_ASSERT_EQUAL_UINT32(INT32_MAX, pm.data.apparent);
 
     pm.cal.phase_cos = -65536;
     seconds(1U);
-    TEST_ASSERT_EQUAL_INT32(-INT32_MAX, pm.power);
+    TEST_ASSERT_EQUAL_INT32(-INT32_MAX, pm.data.power);
 }
 
 static void test_read_waits_for_a_second(void)
@@ -1225,7 +1225,7 @@ static void test_read_waits_for_a_second(void)
     begin = now_us;
     TEST_ASSERT_EQUAL(PM_ERR_NONE, pm_read(&pm));
     TEST_ASSERT_UINT32_WITHIN(20000U, 1020000U, (uint32_t)(now_us - begin));
-    TEST_ASSERT_EQUAL_UINT32(1U, pm.late);
+    TEST_ASSERT_EQUAL_UINT32(1U, pm.data.late);
 
     /* As well when the DMA is where it was left, by chance. */
     advance(11000000U);
@@ -1244,7 +1244,7 @@ static void test_read_bare_metal(void)
     bare = true;
     start();
     TEST_ASSERT_EQUAL(PM_ERR_NONE, pm_read(&pm));
-    TEST_ASSERT_EQUAL_UINT32(5000U, pm.frequency);
+    TEST_ASSERT_EQUAL_UINT32(5000U, pm.data.frequency);
 }
 
 static void test_the_tick_goes_round(void)
@@ -1254,8 +1254,8 @@ static void test_the_tick_goes_round(void)
     next_us = now_us + 100U;
     start();
     seconds(4U);
-    TEST_ASSERT_EQUAL_UINT32(0U, pm.late);
-    TEST_ASSERT_EQUAL_UINT32(5000U, pm.frequency);
+    TEST_ASSERT_EQUAL_UINT32(0U, pm.data.late);
+    TEST_ASSERT_EQUAL_UINT32(5000U, pm.data.frequency);
 }
 
 static void test_null_pointers_are_caught_by_assert(void)

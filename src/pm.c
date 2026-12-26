@@ -140,19 +140,19 @@ pm_err_t pm_init(pm_t *handle, ADC_HandleTypeDef *hadc, TIM_HandleTypeDef *htim,
         MODIFY_REG(htim->Instance->CR2, TIM_CR2_MMS, TIM_TRGO_UPDATE);
         htim->Instance->EGR = TIM_EGR_UG;
 
-        handle->hadc = hadc;
+        handle->priv.hadc = hadc;
         if (!pm_start(handle) || (HAL_TIM_Base_Start(htim) != HAL_OK))
         {
             /* The DMA must not write into a handle that is not in use. */
             (void)HAL_ADC_Stop_DMA(hadc);
-            handle->hadc = NULL;
-            err          = PM_ERR_HAL;
+            handle->priv.hadc = NULL;
+            err               = PM_ERR_HAL;
             break;
         }
 
-        handle->tick   = HAL_GetTick();
-        handle->result = PM_ERR_BUSY;
-        err            = PM_ERR_NONE;
+        handle->priv.tick   = HAL_GetTick();
+        handle->data.result = PM_ERR_BUSY;
+        err                 = PM_ERR_NONE;
     }
     while (false);
 
@@ -171,7 +171,7 @@ pm_err_t pm_read(pm_t *handle)
     pm_err_t err = pm_read_nb(handle);
 
     /* Nobody asked since the last pm_read(), so having missed samples until now is
-       no error: the second starts here. handle->late has counted it. */
+       no error: the second starts here. handle->data.late has counted it. */
     if ((err == PM_ERR_LATE) || (err == PM_ERR_NO_SAMPLES))
     {
         err = PM_ERR_BUSY;
@@ -208,7 +208,7 @@ pm_err_t pm_read_nb(pm_t *handle)
     do
     {
         /* A calibration of zeros comes from an EEPROM nobody has written yet. */
-        if ((handle->hadc == NULL) || (handle->cal.v_raw == 0U) || (handle->cal.i_raw == 0U))
+        if ((handle->priv.hadc == NULL) || (handle->cal.v_raw == 0U) || (handle->cal.i_raw == 0U))
         {
             break;
         }
@@ -216,45 +216,45 @@ pm_err_t pm_read_nb(pm_t *handle)
         /* The pair the DMA writes now. Its counter runs down, and only whole
            pairs count: the voltage may be there and the current not yet. */
         now  = HAL_GetTick();
-        left = __HAL_DMA_GET_COUNTER(handle->hadc->DMA_Handle);
+        left = __HAL_DMA_GET_COUNTER(handle->priv.hadc->DMA_Handle);
         end  = (uint16_t)((((PM_RING * PM_DMA_PAIR) - left) / PM_DMA_PAIR) % PM_RING);
 
-        if ((now - handle->tick) > PM_LATE_MS)
+        if ((now - handle->priv.tick) > PM_LATE_MS)
         {
-            if (end == handle->next)
+            if (end == handle->priv.next)
             {
                 /* Nothing came all this time. An ADC that could not hand on a
                    value stops for good, so it is started again. */
                 err = PM_ERR_NO_SAMPLES;
-                (void)HAL_ADC_Stop_DMA(handle->hadc);
+                (void)HAL_ADC_Stop_DMA(handle->priv.hadc);
                 (void)pm_start(handle);
             }
             else
             {
                 /* The DMA went round and over samples that were not taken. */
-                err          = PM_ERR_LATE;
-                handle->next = end;
-                handle->late++;
+                err               = PM_ERR_LATE;
+                handle->priv.next = end;
+                handle->data.late++;
             }
 
             pm_restart(handle, false, 0);
-            handle->tick   = now;
-            handle->result = err;
+            handle->priv.tick   = now;
+            handle->data.result = err;
             break;
         }
 
         err = PM_ERR_BUSY;
-        if (handle->next != end)
+        if (handle->priv.next != end)
         {
-            handle->tick = now;
+            handle->priv.tick = now;
         }
 
-        while (handle->next != end)
+        while (handle->priv.next != end)
         {
             if (pm_sample(handle))
             {
-                err            = PM_ERR_NONE;
-                handle->result = err;
+                err                 = PM_ERR_NONE;
+                handle->data.result = err;
             }
         }
     }
@@ -278,11 +278,11 @@ pm_err_t pm_zero(pm_t *handle)
 
     /* Without the mains on, nothing leaks into the current yet. With no init there
        is no frequency either. */
-    if ((handle->result == PM_ERR_NONE) && (handle->frequency != 0U))
+    if ((handle->data.result == PM_ERR_NONE) && (handle->data.frequency != 0U))
     {
-        handle->cal.noise         = handle->raw_current;
-        handle->cal.zero_active   = handle->raw_active;
-        handle->cal.zero_reactive = handle->raw_reactive;
+        handle->cal.noise         = handle->priv.raw_current;
+        handle->cal.zero_active   = handle->priv.raw_active;
+        handle->cal.zero_reactive = handle->priv.raw_reactive;
         err                       = PM_ERR_NONE;
     }
 
@@ -312,22 +312,22 @@ pm_err_t pm_calibrate(pm_t *handle, uint32_t voltage_mv, uint32_t current_ma)
     /* Runs once. A check that fails breaks out to the one return at the end. */
     do
     {
-        if ((handle->result != PM_ERR_NONE) || (handle->frequency == 0U) || (voltage_mv == 0U) ||
-            (current_ma == 0U))
+        if ((handle->data.result != PM_ERR_NONE) || (handle->data.frequency == 0U) ||
+            (voltage_mv == 0U) || (current_ma == 0U))
         {
             break;
         }
 
         current = pm_current(handle);
-        if ((handle->raw_voltage < PM_CAL_MIN) || (current < PM_CAL_MIN))
+        if ((handle->priv.raw_voltage < PM_CAL_MIN) || (current < PM_CAL_MIN))
         {
             break;
         }
 
         /* A resistor's current is in step with the voltage, so any angle between
            them comes from the sensors. Over 30 degrees, it is no resistor. */
-        active   = (int64_t)handle->raw_active - handle->cal.zero_active;
-        reactive = (int64_t)handle->raw_reactive - handle->cal.zero_reactive;
+        active   = (int64_t)handle->priv.raw_active - handle->cal.zero_active;
+        reactive = (int64_t)handle->priv.raw_reactive - handle->cal.zero_reactive;
         length   = pm_sqrt((uint64_t)((active * active) + (reactive * reactive)));
         if ((2 * ((reactive < 0) ? -reactive : reactive)) > (int64_t)length)
         {
@@ -339,7 +339,7 @@ pm_err_t pm_calibrate(pm_t *handle, uint32_t voltage_mv, uint32_t current_ma)
         handle->cal.phase_cos = (int32_t)pm_divide(active * PM_ONE, length);
         handle->cal.phase_sin = (int32_t)pm_divide(reactive * PM_ONE, length);
 
-        handle->cal.v_raw = handle->raw_voltage;
+        handle->cal.v_raw = handle->priv.raw_voltage;
         handle->cal.v_mv  = voltage_mv;
         handle->cal.i_raw = current;
         handle->cal.i_ma  = current_ma;
@@ -389,9 +389,9 @@ static bool pm_dma_ok(const DMA_HandleTypeDef *hdma)
  */
 static bool pm_start(pm_t *handle)
 {
-    handle->next = 0U;
+    handle->priv.next = 0U;
 
-    return HAL_ADC_Start_DMA(handle->hadc, (uint32_t *)handle->ring, 2U * PM_RING) == HAL_OK;
+    return HAL_ADC_Start_DMA(handle->priv.hadc, (uint32_t *)handle->priv.ring, 2U * PM_RING) == HAL_OK;
 }
 
 /*****************************************************************************************************/
@@ -404,31 +404,31 @@ static bool pm_start(pm_t *handle)
 static bool pm_sample(pm_t *handle)
 {
     bool       ready = false;
-    pm_sums_t  *sums = &handle->sums;
-    uint32_t   back  = (handle->next >= PM_LAG) ? (handle->next - PM_LAG)
-                                                : (handle->next + PM_RING - PM_LAG);
-    uint32_t   last  = (handle->next != 0U) ? (handle->next - 1U) : (PM_RING - 1U);
-    uint32_t   v     = handle->ring[2U * handle->next];
-    uint32_t   i     = handle->ring[(2U * handle->next) + 1U];
-    uint32_t   q     = handle->ring[2U * back];
-    int32_t    above = (int32_t)v - handle->center;
+    pm_sums_t  *sums = &handle->priv.sums;
+    uint32_t   back  = (handle->priv.next >= PM_LAG) ? (handle->priv.next - PM_LAG)
+                                                     : (handle->priv.next + PM_RING - PM_LAG);
+    uint32_t   last  = (handle->priv.next != 0U) ? (handle->priv.next - 1U) : (PM_RING - 1U);
+    uint32_t   v     = handle->priv.ring[2U * handle->priv.next];
+    uint32_t   i     = handle->priv.ring[(2U * handle->priv.next) + 1U];
+    uint32_t   q     = handle->priv.ring[2U * back];
+    int32_t    above = (int32_t)v - handle->priv.center;
     int32_t    part;
 
     /* A cycle starts where the voltage comes up through its center. It has to have
        been well below, or noise around the center would make cycles of its own. */
-    if (above < -handle->level)
+    if (above < -handle->priv.level)
     {
-        handle->low = true;
+        handle->priv.low = true;
     }
-    else if (handle->low && (above >= 0))
+    else if (handle->priv.low && (above >= 0))
     {
         /* How long before this sample it did, on a line from the last one, which
            was below the center. Without it 50 Hz would jump by 0.01. */
-        handle->low = false;
-        part        = (PM_PARTS * above) / ((int32_t)v - (int32_t)handle->ring[2U * last]);
+        handle->priv.low = false;
+        part             = (PM_PARTS * above) / ((int32_t)v - (int32_t)handle->priv.ring[2U * last]);
         sums->cycles++;
 
-        if (!handle->synced)
+        if (!handle->priv.synced)
         {
             pm_restart(handle, true, part);
         }
@@ -452,7 +452,7 @@ static bool pm_sample(pm_t *handle)
     {
         /* No cycle for all this time: no mains. The first second always ends here,
            as it is there to find the center, and is no result. */
-        ready = (handle->level != 0);
+        ready = (handle->priv.level != 0);
         pm_finish(handle, 0U);
         pm_restart(handle, false, 0);
     }
@@ -469,10 +469,10 @@ static bool pm_sample(pm_t *handle)
     sums->count++;
 
     /* No %, which a Cortex-M0 has no instruction for, 4000 times a second. */
-    handle->next++;
-    if (handle->next == PM_RING)
+    handle->priv.next++;
+    if (handle->priv.next == PM_RING)
     {
-        handle->next = 0U;
+        handle->priv.next = 0U;
     }
 
     return ready;
@@ -488,10 +488,10 @@ static bool pm_sample(pm_t *handle)
  */
 static void pm_restart(pm_t *handle, bool synced, int32_t part)
 {
-    (void)memset(&handle->sums, 0, sizeof(handle->sums));
-    handle->low        = false;
-    handle->synced     = synced;
-    handle->start_part = part;
+    (void)memset(&handle->priv.sums, 0, sizeof(handle->priv.sums));
+    handle->priv.low        = false;
+    handle->priv.synced     = synced;
+    handle->priv.start_part = part;
 }
 
 /*****************************************************************************************************/
@@ -504,9 +504,9 @@ static void pm_restart(pm_t *handle, bool synced, int32_t part)
  */
 static uint32_t pm_frequency(const pm_t *handle, int32_t part)
 {
-    uint32_t length    = (handle->sums.count * (uint32_t)PM_PARTS) +
-                         (uint32_t)(handle->start_part - part);
-    uint32_t frequency = (uint32_t)((((uint64_t)handle->sums.cycles * PM_RATE * 100U * PM_PARTS) +
+    uint32_t length    = (handle->priv.sums.count * (uint32_t)PM_PARTS) +
+                         (uint32_t)(handle->priv.start_part - part);
+    uint32_t frequency = (uint32_t)((((uint64_t)handle->priv.sums.cycles * PM_RATE * 100U * PM_PARTS) +
                                      (length / 2U)) / length);
 
     if ((frequency < PM_FREQUENCY_MIN) || (frequency > PM_FREQUENCY_MAX))
@@ -526,38 +526,38 @@ static uint32_t pm_frequency(const pm_t *handle, int32_t part)
  */
 static void pm_finish(pm_t *handle, uint32_t frequency)
 {
-    const pm_sums_t *sums    = &handle->sums;
+    const pm_sums_t *sums    = &handle->priv.sums;
     int64_t         vv       = pm_product(sums, sums->vv, sums->v, sums->v);
     int64_t         ii       = pm_product(sums, sums->ii, sums->i, sums->i);
     int64_t         active   = pm_product(sums, sums->vi, sums->v, sums->i);
     int64_t         reactive = 0;
-    bool            first    = (handle->level == 0);
+    bool            first    = (handle->priv.level == 0);
 
     if (frequency != 0U)
     {
         reactive = pm_reactive(active, pm_product(sums, sums->qi, sums->q, sums->i), frequency);
     }
 
-    handle->raw_voltage  = pm_sqrt((uint64_t)vv);
-    handle->raw_current  = pm_sqrt((uint64_t)ii);
-    handle->raw_active   = 0;
-    handle->raw_reactive = 0;
+    handle->priv.raw_voltage  = pm_sqrt((uint64_t)vv);
+    handle->priv.raw_current  = pm_sqrt((uint64_t)ii);
+    handle->priv.raw_active   = 0;
+    handle->priv.raw_reactive = 0;
 
     /* Over the voltage, a power is the part of the current that makes it. Kept that
        way a small load is measured far below the noise of the current's rms. */
-    if (handle->raw_voltage != 0U)
+    if (handle->priv.raw_voltage != 0U)
     {
-        handle->raw_active   = pm_fit(pm_divide(active * PM_RMS_ONE, handle->raw_voltage));
-        handle->raw_reactive = pm_fit(pm_divide(reactive * PM_RMS_ONE, handle->raw_voltage));
+        handle->priv.raw_active   = pm_fit(pm_divide(active * PM_RMS_ONE, handle->priv.raw_voltage));
+        handle->priv.raw_reactive = pm_fit(pm_divide(reactive * PM_RMS_ONE, handle->priv.raw_voltage));
     }
 
     /* For the next second's cycles. Never 0, which says there was no second yet. */
-    handle->center = (int32_t)(sums->v / sums->count);
-    handle->level  = (int32_t)(handle->raw_voltage / (2U * PM_RMS_ONE)) + 1;
+    handle->priv.center = (int32_t)(sums->v / sums->count);
+    handle->priv.level  = (int32_t)(handle->priv.raw_voltage / (2U * PM_RMS_ONE)) + 1;
 
     if (!first)
     {
-        handle->frequency = frequency;
+        handle->data.frequency = frequency;
         pm_results(handle);
     }
 }
@@ -571,8 +571,8 @@ static void pm_finish(pm_t *handle, uint32_t frequency)
 static void pm_results(pm_t *handle)
 {
     const pm_cal_t *cal     = &handle->cal;
-    int64_t        active   = (int64_t)handle->raw_active - cal->zero_active;
-    int64_t        reactive = (int64_t)handle->raw_reactive - cal->zero_reactive;
+    int64_t        active   = (int64_t)handle->priv.raw_active - cal->zero_active;
+    int64_t        reactive = (int64_t)handle->priv.raw_reactive - cal->zero_reactive;
     int64_t        turned;
     int64_t        voltage;
     int64_t        current;
@@ -587,30 +587,33 @@ static void pm_results(pm_t *handle)
     reactive = pm_fit(pm_divide(reactive * cal->i_ma, cal->i_raw));
     current  = pm_fit(pm_divide((int64_t)pm_current(handle) * PM_RMS_ONE * cal->i_ma, cal->i_raw));
 
-    voltage  = pm_divide((int64_t)handle->raw_voltage * cal->v_mv, cal->v_raw);
+    voltage  = pm_divide((int64_t)handle->priv.raw_voltage * cal->v_mv, cal->v_raw);
 
-    handle->voltage  = (uint32_t)pm_fit(voltage);
-    handle->current  = (uint32_t)pm_fit(pm_divide(current, PM_RMS_ONE));
-    handle->power    = pm_power(handle->voltage, active);
-    handle->reactive = pm_power(handle->voltage, reactive);
-    handle->apparent = (uint32_t)pm_power(handle->voltage, current);
+    handle->data.voltage  = (uint32_t)pm_fit(voltage);
+    handle->data.current  = (uint32_t)pm_fit(pm_divide(current, PM_RMS_ONE));
+    handle->data.power    = pm_power(handle->data.voltage, active);
+    handle->data.reactive = pm_power(handle->data.voltage, reactive);
+    handle->data.apparent = (uint32_t)pm_power(handle->data.voltage, current);
 
     /* Never less than the power, which is the finer of the two for a small load. */
-    power = (handle->power < 0) ? -handle->power : handle->power;
-    if (handle->apparent < (uint32_t)power)
+    power = (handle->data.power < 0) ? -handle->data.power : handle->data.power;
+    if (handle->data.apparent < (uint32_t)power)
     {
-        handle->apparent = (uint32_t)power;
+        handle->data.apparent = (uint32_t)power;
     }
 
-    handle->pf = 0;
-    if (handle->apparent != 0U)
+    handle->data.pf = 0;
+    if (handle->data.apparent != 0U)
     {
-        handle->pf = (int32_t)pm_divide((int64_t)handle->power * 1000, handle->apparent);
+        handle->data.pf = (int32_t)pm_divide((int64_t)handle->data.power * 1000,
+                                             handle->data.apparent);
     }
 
-    pm_count(&handle->wh, &handle->wh_part, handle->power, handle->sums.count);
-    pm_count(&handle->vah, &handle->vah_part, handle->apparent, handle->sums.count);
-    pm_count(&handle->varh, &handle->varh_part, handle->reactive, handle->sums.count);
+    pm_count(&handle->data.wh, &handle->priv.wh_part, handle->data.power, handle->priv.sums.count);
+    pm_count(&handle->data.vah, &handle->priv.vah_part, handle->data.apparent,
+             handle->priv.sums.count);
+    pm_count(&handle->data.varh, &handle->priv.varh_part, handle->data.reactive,
+             handle->priv.sums.count);
 }
 
 /*****************************************************************************************************/
@@ -666,10 +669,10 @@ static int64_t pm_reactive(int64_t active, int64_t lagged, uint32_t frequency)
 static uint32_t pm_current(const pm_t *handle)
 {
     const pm_cal_t *cal     = &handle->cal;
-    int64_t        active   = (int64_t)handle->raw_active - cal->zero_active;
-    int64_t        reactive = (int64_t)handle->raw_reactive - cal->zero_reactive;
+    int64_t        active   = (int64_t)handle->priv.raw_active - cal->zero_active;
+    int64_t        reactive = (int64_t)handle->priv.raw_reactive - cal->zero_reactive;
     int64_t        leak     = ((active * cal->zero_active) + (reactive * cal->zero_reactive)) / PM_ONE;
-    int64_t        square   = (int64_t)((uint64_t)handle->raw_current * handle->raw_current);
+    int64_t        square   = (int64_t)((uint64_t)handle->priv.raw_current * handle->priv.raw_current);
     uint32_t       current  = 0U;
 
     /* Noise adds to the squares, not to the current. What leaks in from the voltage

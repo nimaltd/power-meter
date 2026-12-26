@@ -104,7 +104,29 @@ typedef struct
 
 /*****************************************************************************************************/
 /**
- * @brief One meter. Declare one and hand it to pm_init(). It must not move or go away.
+ * @brief What the last second measured, and the energy so far.
+ */
+typedef struct
+{
+    uint32_t voltage;   /**< mV rms.                                     */
+    uint32_t current;   /**< mA rms.                                     */
+    int32_t  power;     /**< mW, below 0 when it flows back.             */
+    uint32_t apparent;  /**< mVA.                                        */
+    int32_t  reactive;  /**< mVAR, above 0 for a motor, below 0 for a
+                             capacitor.                                  */
+    int32_t  pf;        /**< Power factor in thousandths, sign of power. */
+    uint32_t frequency; /**< Hundredths of a Hz, 0 with no mains.        */
+    int32_t  wh;        /**< Energy in Wh. Yours to set, or to clear.    */
+    int32_t  vah;       /**< Apparent energy in VAh.                     */
+    int32_t  varh;      /**< Reactive energy in VARh.                    */
+    uint32_t late;      /**< How often samples were lost to a late loop. */
+    pm_err_t result;    /**< How the last second ended, BUSY before.     */
+
+} pm_data_t;
+
+/*****************************************************************************************************/
+/**
+ * @brief What the library keeps for itself. Not yours to read or to change.
  */
 typedef struct
 {
@@ -127,20 +149,18 @@ typedef struct
     uint32_t          raw_current;        /**< of a count, and the two parts of the current */
     int32_t           raw_active;         /**< in 1/65536 of one. pm_zero() and             */
     int32_t           raw_reactive;       /**< pm_calibrate() use them.                     */
-    pm_cal_t          cal;                /**< The calibration.                             */
-    uint32_t          voltage;            /**< mV rms.                                      */
-    uint32_t          current;            /**< mA rms.                                      */
-    int32_t           power;              /**< mW, below 0 when it flows back.              */
-    uint32_t          apparent;           /**< mVA.                                         */
-    int32_t           reactive;           /**< mVAR, above 0 for a motor, below 0 for a
-                                               capacitor.                                   */
-    int32_t           pf;                 /**< Power factor in thousandths, sign of power.  */
-    uint32_t          frequency;          /**< Hundredths of a Hz, 0 with no mains.         */
-    int32_t           wh;                 /**< Energy in Wh. Yours to set, or to clear.     */
-    int32_t           vah;                /**< Apparent energy in VAh.                      */
-    int32_t           varh;               /**< Reactive energy in VARh.                     */
-    uint32_t          late;               /**< How often samples were lost to a late loop.  */
-    pm_err_t          result;             /**< How the last second ended, BUSY before.      */
+
+} pm_priv_t;
+
+/*****************************************************************************************************/
+/**
+ * @brief One meter. Declare one and hand it to pm_init(). It must not move or go away.
+ */
+typedef struct
+{
+    pm_data_t data; /**< What was measured, for you to read. */
+    pm_cal_t  cal;  /**< The calibration.                    */
+    pm_priv_t priv; /**< The library's own.                  */
 
 } pm_t;
 

@@ -168,7 +168,7 @@ int main(void)
         if (pm_read_nb(&meter) == PM_ERR_NONE)
         {
             /* Once a second. */
-            show(meter.voltage, meter.current, meter.power, meter.wh);
+            show(meter.data.voltage, meter.data.current, meter.data.power, meter.data.wh);
         }
 
         /* The rest of your program. */
@@ -230,7 +230,7 @@ That is as good as the parts are, a few percent, and leaves the angle in.
 
 ### Energy
 
-`wh`, `vah` and `varh` go on counting from what they hold. They are yours to set: 0 to start over, or what you saved before the power went. What is less than a whole one is kept apart and not lost.
+`meter.data.wh`, `.vah` and `.varh` go on counting from what they hold. They are yours to set: 0 to start over, or what you saved before the power went. What is less than a whole one is kept apart and not lost.
 
 Do not write them to flash every second: at 10 000 erases a page lasts three hours. Every quarter of an hour, or when the supply goes down, is better.
 
@@ -284,16 +284,16 @@ What a `pm_t` holds for you to read, or set:
 
 | Member | Is |
 |---|---|
-| `voltage`, `current` | mV and mA, rms |
-| `power` | Active power in mW. Below 0 it flows back |
-| `reactive` | Reactive power of the fundamental in mVAR. Above 0 for a motor, below 0 for a capacitor |
-| `apparent` | Voltage times current, in mVA |
-| `pf` | `power` over `apparent` in thousandths, with the sign of `power` |
-| `frequency` | Hundredths of a Hz: 4998 is 49.98. 0 when there is no mains, or outside 40 to 70 Hz |
-| `wh`, `vah`, `varh` | Energy. Yours to set, or to clear |
+| `data.voltage`, `data.current` | mV and mA, rms |
+| `data.power` | Active power in mW. Below 0 it flows back |
+| `data.reactive` | Reactive power of the fundamental in mVAR. Above 0 for a motor, below 0 for a capacitor |
+| `data.apparent` | Voltage times current, in mVA |
+| `data.pf` | `power` over `apparent` in thousandths, with the sign of `power` |
+| `data.frequency` | Hundredths of a Hz: 4998 is 49.98. 0 when there is no mains, or outside 40 to 70 Hz |
+| `data.wh`, `data.vah`, `data.varh` | Energy. Yours to set, or to clear |
 | `cal` | The calibration. Yours to save, and to put back |
-| `late` | How often samples were lost, as the loop came back too late |
-| `result` | How the last second ended, `PM_ERR_BUSY` before the first |
+| `data.late` | How often samples were lost, as the loop came back too late |
+| `data.result` | How the last second ended, `PM_ERR_BUSY` before the first |
 
 Up to 2 MW and 8 kA. Past that a value stays at the limit.
 
@@ -364,10 +364,10 @@ In CubeMX, set the ADC's DMA from Normal to **Circular**, and DMA Continuous Req
 | `pmeter_init(mhz, calib)` | `pm_init(&meter, &hadc1, &htim15, mhz)`, then `meter.cal = ...` |
 | `pmeter_callback()` in `HAL_ADC_ConvCpltCallback()` | Gone. Take it out |
 | `pmeter_loop()`, 1 when new | `pm_read_nb(&meter) == PM_ERR_NONE` |
-| `pmeter.v`, `.i`, `.w`, `.va`, `.var` as `float` | `voltage`, `current`, `power`, `apparent`, `reactive`, in thousandths: mV, mA, mW, mVA, mVAR |
-| `pmeter.pf`, `pmeter.fi` | `pf` in thousandths. The sign of `reactive` says which way the angle goes |
-| `pmeter.wh`, `.vah`, `.varh` | `wh`, `vah`, `varh`, as whole numbers |
-| `pmeter_reset_counter()`, `pmeter_set_counter()` | Write to `wh`, `vah` and `varh` |
+| `pmeter.v`, `.i`, `.w`, `.va`, `.var` as `float` | `meter.data.voltage`, `.current`, `.power`, `.apparent`, `.reactive`, in thousandths: mV, mA, mW, mVA, mVAR |
+| `pmeter.pf`, `pmeter.fi` | `meter.data.pf` in thousandths. The sign of `reactive` says which way the angle goes |
+| `pmeter.wh`, `.vah`, `.varh` | `meter.data.wh`, `.vah`, `.varh`, as whole numbers |
+| `pmeter_reset_counter()`, `pmeter_set_counter()` | Write to `meter.data.wh`, `.vah` and `.varh` |
 | `pmeter_pause()`, `pmeter_resume()` | `HAL_TIM_Base_Stop()`, `HAL_TIM_Base_Start()` |
 | `pmeter_calib_step1_...` to `step4_...` | `pm_zero()` and `pm_calibrate()`. An old calibration does not fit: do it once again |
 | `pmeterConfig.h`, `_PMETER_RTOS` | `OSAL_RTOS` in `osal_config.h`. The rest is gone |
@@ -388,7 +388,7 @@ Version 1 had faults your code may have worked around: `var` was wrong, small lo
 
 **`voltage` and `current` are swapped.** So are the ranks. On an F0 or an L0, the voltage goes to the lower channel.
 
-**`pm_calibrate()` returns `PM_ERR_INVALID`.** Look at `result`, `frequency`, `raw_voltage` and `raw_current`, the last two at least 2048. If they are fine, the load is not a resistor. A vacuum cleaner or a fan heater on low will not do.
+**`pm_calibrate()` returns `PM_ERR_INVALID`.** Look at `data.result`, `data.frequency`, `priv.raw_voltage` and `priv.raw_current` in the debugger, the last two at least 2048. If they are fine, the load is not a resistor. A vacuum cleaner or a fan heater on low will not do.
 
 **The current is 0 with a load on.** The current transformer goes around the whole cable. It has to be one wire of it.
 
