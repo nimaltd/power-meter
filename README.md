@@ -74,7 +74,11 @@ Only the files the library needs are copied into your project, and the zip is le
 
 Run the same command again, and the code is replaced. osal is updated only when pm needs a newer one, and your setting in `osal_config.h` is kept.
 
-By default you get the newest code on `main`. To hold a project on one version, add `--ref` with a commit from this repository's history to the same command.
+By default you get the newest code on `main`. To hold a project on one version, add `--ref` with a commit:
+
+```bash
+libnima nimaltd/power-meter --ref 3df0a25
+```
 
 ### Or copy the files in by hand
 
