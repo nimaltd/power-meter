@@ -133,11 +133,11 @@ In CubeMX, for the **ADC**:
 1. Two channels, **Number Of Conversion** 2: Rank 1 the voltage, Rank 2 the current. An F0 or an L0 has no ranks and goes by the channel numbers, and so does a G0 or C0 with its sequencer on **not fully configurable**: there the voltage takes the lower one
 2. **Scan Conversion Mode** Enabled, **Continuous Conversion Mode** Disabled
 3. **External Trigger Conversion Source**: Timer x Trigger Out event, on the rising edge. On an F1 that is TIM3
-4. **DMA Settings**: **Add** the ADC. Mode **Circular**, Data Width **Half Word** for both
+4. **DMA Settings**: **Add** the ADC. Mode **Circular**, Direction **Peripheral To Memory**, **Increment Address** for the memory only, Data Width **Half Word** for both
 5. **DMA Continuous Requests** Enabled, where the page has it. An H7 has **Conversion Data Management Mode** in its place: DMA Circular Mode
 6. The same **Sampling Time** for both, not the shortest
 
-On an H5, H7RS, N6, U3, U5 or WBA, which have a GPDMA, step 4 is a channel with the ADC's request, **Circular Mode** on, source and destination **Half Word**, and only the destination address incremented. Both widths start at Byte: change them.
+On an H5, H7RS, N6, U3, U5 or WBA, which have a GPDMA, step 4 is a channel with the ADC's request, **Circular Mode** on, source and destination **Half Word**, and only the destination address incremented. CubeMX starts with Byte for both and with no increment: change them.
 
 For the **timer** of step 3: **Clock Source** Internal Clock. Everything else `pm_init()` sets. The timer and the ADC are the meter's alone.
 
@@ -300,7 +300,7 @@ Up to 2 MW and 8 kA. Past that a value stays at the limit.
 | Error | Means |
 |---|---|
 | `PM_ERR_NONE` | Done |
-| `PM_ERR_INVALID` | From `pm_init()`: `mhz` of 0, or an ADC with no DMA, or one that is not circular and half word. From a read: a handle that is not set up, or a `cal` of zeros, as from an EEPROM nobody wrote yet. From `pm_zero()` and `pm_calibrate()`: the last read did not work, no mains, or a load that will not do, as above |
+| `PM_ERR_INVALID` | From `pm_init()`: `mhz` of 0, or an ADC with no DMA, or one not set up as above: Circular, Peripheral To Memory, the memory incremented, Half Word for both. From a read: a handle that is not set up, or a `cal` of zeros, as from an EEPROM nobody wrote yet. From `pm_zero()` and `pm_calibrate()`: the last read did not work, no mains, or a load that will not do, as above |
 | `PM_ERR_BUSY` | The second is not over: call `pm_read_nb()` again |
 | `PM_ERR_HAL` | The HAL refused to start the ADC or the timer: one of them runs already, or was never set up |
 | `PM_ERR_LATE` | `pm_read_nb()` came back over 100 ms late. Samples are lost, and a new second has started |
@@ -382,7 +382,7 @@ Version 1 had faults your code may have worked around: `var` was wrong, small lo
 
 **`PM_ERR_NO_SAMPLES` again and again, and never a result.** The DMA stops after one round. Turn DMA Continuous Requests on.
 
-**`PM_ERR_INVALID` from `pm_init()`.** The ADC's DMA is on Normal, or a Data Width is not Half Word. It has to be Circular, and Half Word for both. A GPDMA starts at Byte.
+**`PM_ERR_INVALID` from `pm_init()`.** The ADC's DMA is on Normal, a Data Width is not Half Word, or the address in memory is not incremented. It has to be Circular, and Half Word for both. A GPDMA starts at Byte and with no increment.
 
 **`frequency` is 0 with the mains there, or far from theirs.** The timer's clock is not the `mhz` you gave `pm_init()`, and the energy is wrong by as much.
 

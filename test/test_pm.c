@@ -483,8 +483,11 @@ void setUp(void)
 
     node.LinkRegisters[NODE_CTR1_DEFAULT_OFFSET] =
         DMA_SRC_DATAWIDTH_HALFWORD | DMA_DEST_DATAWIDTH_HALFWORD | DMA_DINC_INCREMENTED;
+    node.LinkRegisters[NODE_CTR2_DEFAULT_OFFSET] = DMA_PERIPH_TO_MEMORY;
 #else
     hdma.Init.Mode                = DMA_CIRCULAR;
+    hdma.Init.Direction           = DMA_PERIPH_TO_MEMORY;
+    hdma.Init.MemInc              = DMA_MINC_ENABLE;
     hdma.Init.PeriphDataAlignment = DMA_PDATAALIGN_HALFWORD;
     hdma.Init.MemDataAlignment    = DMA_MDATAALIGN_HALFWORD;
 #endif
@@ -1154,6 +1157,18 @@ static void test_init_refuses(void)
         DMA_SRC_DATAWIDTH_WORD | DMA_DEST_DATAWIDTH_HALFWORD | DMA_DINC_INCREMENTED;
     TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_init(&pm, &hadc, &htim, MHZ));
 
+    /* An address that stands still, as CubeMX starts it, and the wrong direction. */
+    node.LinkRegisters[NODE_CTR1_DEFAULT_OFFSET] =
+        DMA_SRC_DATAWIDTH_HALFWORD | DMA_DEST_DATAWIDTH_HALFWORD;
+    TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_init(&pm, &hadc, &htim, MHZ));
+    node.LinkRegisters[NODE_CTR1_DEFAULT_OFFSET] =
+        DMA_SRC_DATAWIDTH_HALFWORD | DMA_DEST_DATAWIDTH_HALFWORD | DMA_DINC_INCREMENTED;
+    node.LinkRegisters[NODE_CTR2_DEFAULT_OFFSET] = DMA_CTR2_DREQ;
+    TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_init(&pm, &hadc, &htim, MHZ));
+    node.LinkRegisters[NODE_CTR2_DEFAULT_OFFSET] = DMA_CTR2_SWREQ;
+    TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_init(&pm, &hadc, &htim, MHZ));
+    node.LinkRegisters[NODE_CTR2_DEFAULT_OFFSET] = DMA_PERIPH_TO_MEMORY;
+
     /* A list with nothing in it, and none. */
     list.Head = NULL;
     TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_init(&pm, &hadc, &htim, MHZ));
@@ -1167,6 +1182,12 @@ static void test_init_refuses(void)
     TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_init(&pm, &hadc, &htim, MHZ));
     hdma.Init.MemDataAlignment    = DMA_MDATAALIGN_HALFWORD;
     hdma.Init.PeriphDataAlignment = DMA_PDATAALIGN_WORD;
+    TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_init(&pm, &hadc, &htim, MHZ));
+    hdma.Init.PeriphDataAlignment = DMA_PDATAALIGN_HALFWORD;
+    hdma.Init.MemInc              = DMA_MINC_DISABLE;
+    TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_init(&pm, &hadc, &htim, MHZ));
+    hdma.Init.MemInc    = DMA_MINC_ENABLE;
+    hdma.Init.Direction = DMA_MEMORY_TO_PERIPH;
     TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_init(&pm, &hadc, &htim, MHZ));
 #endif
 
