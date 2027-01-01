@@ -137,7 +137,7 @@ In CubeMX, for the **ADC**:
 5. **DMA Continuous Requests** Enabled, where the page has it. An H7 has **Conversion Data Management Mode** in its place: DMA Circular Mode
 6. The same **Sampling Time** for both, not the shortest
 
-On an H5, U5 or another MCU with a GPDMA, step 4 is a channel with the ADC's request, **Circular Mode** on, source and destination Half Word, and only the destination address incremented.
+On an H5, H7RS, N6, U3, U5 or WBA, which have a GPDMA, step 4 is a channel with the ADC's request, **Circular Mode** on, source and destination **Half Word**, and only the destination address incremented. Both widths start at Byte: change them.
 
 For the **timer** of step 3: **Clock Source** Internal Clock. Everything else `pm_init()` sets. The timer and the ADC are the meter's alone.
 
@@ -382,7 +382,7 @@ Version 1 had faults your code may have worked around: `var` was wrong, small lo
 
 **`PM_ERR_NO_SAMPLES` again and again, and never a result.** The DMA stops after one round. Turn DMA Continuous Requests on.
 
-**`PM_ERR_INVALID` from `pm_init()`.** The ADC's DMA is on Normal, or on Word. It has to be Circular and Half Word.
+**`PM_ERR_INVALID` from `pm_init()`.** The ADC's DMA is on Normal, or a Data Width is not Half Word. It has to be Circular, and Half Word for both. A GPDMA starts at Byte.
 
 **`frequency` is 0 with the mains there, or far from theirs.** The timer's clock is not the `mhz` you gave `pm_init()`, and the energy is wrong by as much.
 

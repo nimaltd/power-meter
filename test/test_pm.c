@@ -118,6 +118,10 @@ static pm_t    pm;
 /* The ADC, its DMA and its timer. */
 static ADC_HandleTypeDef   hadc;
 static DMA_HandleTypeDef   hdma;
+#if defined(STUB_GPDMA)
+static DMA_QListTypeDef    list;
+static DMA_NodeTypeDef     node;
+#endif
 static DMA_Channel_TypeDef channel;
 static TIM_HandleTypeDef   htim;
 static TIM_TypeDef         tim;
@@ -473,10 +477,16 @@ void setUp(void)
     hadc.DMA_Handle = &hdma;
     hdma.Instance   = &channel;
 #if defined(STUB_GPDMA)
-    hdma.Mode = DMA_LINKEDLIST_CIRCULAR;
+    hdma.Mode            = DMA_LINKEDLIST_CIRCULAR;
+    hdma.LinkedListQueue = &list;
+    list.Head            = &node;
+
+    node.LinkRegisters[NODE_CTR1_DEFAULT_OFFSET] =
+        DMA_SRC_DATAWIDTH_HALFWORD | DMA_DEST_DATAWIDTH_HALFWORD | DMA_DINC_INCREMENTED;
 #else
-    hdma.Init.Mode             = DMA_CIRCULAR;
-    hdma.Init.MemDataAlignment = DMA_MDATAALIGN_HALFWORD;
+    hdma.Init.Mode                = DMA_CIRCULAR;
+    hdma.Init.PeriphDataAlignment = DMA_PDATAALIGN_HALFWORD;
+    hdma.Init.MemDataAlignment    = DMA_MDATAALIGN_HALFWORD;
 #endif
 
     adc_on          = false;
@@ -1132,13 +1142,32 @@ static void test_init_refuses(void)
     hdma.Mode = 0U;
     TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_init(&pm, &hadc, &htim, MHZ));
     hdma.Mode = DMA_LINKEDLIST_CIRCULAR;
+
+    /* The widths CubeMX starts with, and one of the two forgotten. */
+    node.LinkRegisters[NODE_CTR1_DEFAULT_OFFSET] =
+        DMA_SRC_DATAWIDTH_BYTE | DMA_DEST_DATAWIDTH_BYTE | DMA_DINC_INCREMENTED;
+    TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_init(&pm, &hadc, &htim, MHZ));
+    node.LinkRegisters[NODE_CTR1_DEFAULT_OFFSET] =
+        DMA_SRC_DATAWIDTH_HALFWORD | DMA_DEST_DATAWIDTH_WORD | DMA_DINC_INCREMENTED;
+    TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_init(&pm, &hadc, &htim, MHZ));
+    node.LinkRegisters[NODE_CTR1_DEFAULT_OFFSET] =
+        DMA_SRC_DATAWIDTH_WORD | DMA_DEST_DATAWIDTH_HALFWORD | DMA_DINC_INCREMENTED;
+    TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_init(&pm, &hadc, &htim, MHZ));
+
+    /* A list with nothing in it, and none. */
+    list.Head = NULL;
+    TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_init(&pm, &hadc, &htim, MHZ));
+    hdma.LinkedListQueue = NULL;
+    TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_init(&pm, &hadc, &htim, MHZ));
 #else
     hdma.Init.Mode = DMA_NORMAL;
     TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_init(&pm, &hadc, &htim, MHZ));
     hdma.Init.Mode             = DMA_CIRCULAR;
     hdma.Init.MemDataAlignment = DMA_MDATAALIGN_WORD;
     TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_init(&pm, &hadc, &htim, MHZ));
-    hdma.Init.MemDataAlignment = DMA_MDATAALIGN_HALFWORD;
+    hdma.Init.MemDataAlignment    = DMA_MDATAALIGN_HALFWORD;
+    hdma.Init.PeriphDataAlignment = DMA_PDATAALIGN_WORD;
+    TEST_ASSERT_EQUAL(PM_ERR_INVALID, pm_init(&pm, &hadc, &htim, MHZ));
 #endif
 
     TEST_ASSERT_FALSE(adc_on);
@@ -1260,7 +1289,8 @@ static void test_the_tick_goes_round(void)
 
 static void test_null_pointers_are_caught_by_assert(void)
 {
-    int call;
+    /* It has to live through the longjmp(). */
+    volatile int call;
 
     assert_expected = true;
 

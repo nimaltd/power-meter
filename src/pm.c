@@ -358,7 +358,7 @@ pm_err_t pm_calibrate(pm_t *handle, uint32_t voltage_mv, uint32_t current_ma)
 
 /*****************************************************************************************************/
 /**
- * @brief Say whether the ADC's DMA goes round, and writes half words.
+ * @brief Say whether the ADC's DMA goes round, and moves half words.
  *
  * @param[in] hdma  The DMA CubeMX linked to the ADC, or NULL.
  * @return true when it does.
@@ -370,9 +370,18 @@ static bool pm_dma_ok(const DMA_HandleTypeDef *hdma)
     if (hdma != NULL)
     {
 #if defined(DMA_CBR1_BNDT)
-        ok = (hdma->Mode == DMA_LINKEDLIST_CIRCULAR);
+        /* A GPDMA goes round as a linked list, and its widths are in the list. CubeMX
+           starts them at a byte, which would keep half of each value. */
+        ok = (hdma->Mode == DMA_LINKEDLIST_CIRCULAR) && (hdma->LinkedListQueue != NULL) &&
+             (hdma->LinkedListQueue->Head != NULL) &&
+             ((hdma->LinkedListQueue->Head->LinkRegisters[NODE_CTR1_DEFAULT_OFFSET] &
+               (DMA_CTR1_SDW_LOG2 | DMA_CTR1_DDW_LOG2)) ==
+              (DMA_SRC_DATAWIDTH_HALFWORD | DMA_DEST_DATAWIDTH_HALFWORD));
 #else
+        /* Both widths: with its FIFO off, the DMA of an F2, F4, F7 or H7 writes as wide as
+           it reads, and a word would go past the end of the ring. */
         ok = (hdma->Init.Mode == DMA_CIRCULAR) &&
+             (hdma->Init.PeriphDataAlignment == DMA_PDATAALIGN_HALFWORD) &&
              (hdma->Init.MemDataAlignment == DMA_MDATAALIGN_HALFWORD);
 #endif
     }

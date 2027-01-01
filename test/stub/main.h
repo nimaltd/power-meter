@@ -56,10 +56,22 @@
 #if defined(STUB_GPDMA)
 #define DMA_CBR1_BNDT               0xFFFFUL
 #define DMA_LINKEDLIST_CIRCULAR     0x81U
+#define DMA_CTR1_SDW_LOG2           (0x3UL << 0U)
+#define DMA_CTR1_DDW_LOG2           (0x3UL << 16U)
+#define DMA_SRC_DATAWIDTH_BYTE      0x00000000U
+#define DMA_SRC_DATAWIDTH_HALFWORD  (0x1UL << 0U)
+#define DMA_SRC_DATAWIDTH_WORD      (0x2UL << 0U)
+#define DMA_DEST_DATAWIDTH_BYTE     0x00000000U
+#define DMA_DEST_DATAWIDTH_HALFWORD (0x1UL << 16U)
+#define DMA_DEST_DATAWIDTH_WORD     (0x2UL << 16U)
+#define DMA_DINC_INCREMENTED        (0x1UL << 19U)
+#define NODE_CTR1_DEFAULT_OFFSET    0x0000U
 #define __HAL_DMA_GET_COUNTER(__HANDLE__) ((__HANDLE__)->Instance->CBR1 & DMA_CBR1_BNDT)
 #else
 #define DMA_CIRCULAR                (0x1UL << 5U)
 #define DMA_NORMAL                  0x00000000U
+#define DMA_PDATAALIGN_HALFWORD     (0x1UL << 8U)
+#define DMA_PDATAALIGN_WORD         (0x2UL << 8U)
 #define DMA_MDATAALIGN_HALFWORD     (0x1UL << 10U)
 #define DMA_MDATAALIGN_WORD         (0x2UL << 10U)
 #define __HAL_DMA_GET_COUNTER(__HANDLE__) ((__HANDLE__)->Instance->CNDTR)
@@ -98,12 +110,33 @@ typedef struct
 
 /*****************************************************************************************************/
 /**
+ * @brief One place of a linked list, with the registers it loads.
+ */
+typedef struct
+{
+    uint32_t LinkRegisters[8]; /**< CTR1 first, with the two widths. */
+
+} DMA_NodeTypeDef;
+
+/*****************************************************************************************************/
+/**
+ * @brief A linked list.
+ */
+typedef struct
+{
+    DMA_NodeTypeDef *Head; /**< Its first place. */
+
+} DMA_QListTypeDef;
+
+/*****************************************************************************************************/
+/**
  * @brief A GPDMA channel, as CubeMX sets it up.
  */
 typedef struct
 {
-    DMA_Channel_TypeDef *Instance; /**< Its registers.                         */
-    uint32_t            Mode;      /**< Normal, or a linked list that goes round. */
+    DMA_Channel_TypeDef *Instance;        /**< Its registers.                            */
+    uint32_t            Mode;             /**< Normal, or a linked list that goes round. */
+    DMA_QListTypeDef    *LinkedListQueue; /**< The list.                                 */
 
 } DMA_HandleTypeDef;
 
@@ -125,8 +158,9 @@ typedef struct
  */
 typedef struct
 {
-    uint32_t MemDataAlignment; /**< The width in memory.    */
-    uint32_t Mode;             /**< Normal, or goes round.  */
+    uint32_t PeriphDataAlignment; /**< The width it reads.     */
+    uint32_t MemDataAlignment;    /**< The width in memory.    */
+    uint32_t Mode;                /**< Normal, or goes round.  */
 
 } DMA_InitTypeDef;
 
